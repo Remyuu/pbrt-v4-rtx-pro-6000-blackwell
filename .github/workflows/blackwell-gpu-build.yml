@@ -85,5 +85,7 @@ jobs:
       - name: Build pbrt
         run: cmake --build build --target pbrt_exe --parallel 3 --config Release
 
-      - name: Check GPU flag is present
-        run: ./build/pbrt --help | grep -- "--gpu"
+      - name: Check GPU binary linkage
+        run: |
+          test -x ./build/pbrt
+          ldd ./build/pbrt | grep "libcuda.so.1"

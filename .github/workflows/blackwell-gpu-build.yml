@@ -1,0 +1,89 @@
+name: blackwell-gpu-build
+
+on:
+  push:
+    paths-ignore:
+      - "**.md"
+      - "images/**"
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "images/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: CUDA 13 + OptiX 9 + sm_120
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Install CUDA
+        uses: jimver/cuda-toolkit@v0.2.35
+        with:
+          cuda: "13.0.1"
+          use-github-cache: false
+          use-local-cache: false
+
+      - name: Check CUDA
+        run: nvcc -V
+
+      - name: Checkout pbrt
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Checkout rgb2spectrum tables
+        uses: actions/checkout@v5
+        with:
+          repository: mmp/rgb2spectrum
+          path: build
+
+      - name: Checkout OptiX headers
+        uses: actions/checkout@v5
+        with:
+          repository: NVIDIA/optix-dev
+          ref: v9.0.0
+          path: optix
+
+      - name: Get CMake
+        uses: lukka/get-cmake@latest
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev \
+            libwayland-bin \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxinerama-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-0 \
+            libxrandr-dev \
+            pkg-config \
+            wayland-protocols
+
+      - name: Configure
+        run: |
+          cd build
+          cmake .. \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CUDA_COMPILER="$(command -v nvcc)" \
+            -DGLFW_BUILD_WAYLAND=OFF \
+            -DGLFW_BUILD_X11=ON \
+            -DPBRT_OPTIX_PATH=../optix \
+            -DPBRT_GPU_SHADER_MODEL=sm_120 \
+            -DPBRT_USE_PREGENERATED_RGB_TO_SPECTRUM_TABLES=True
+
+      - name: Build pbrt
+        run: cmake --build build --target pbrt_exe --parallel 3 --config Release
+
+      - name: Check GPU flag is present
+        run: ./build/pbrt --help | grep -- "--gpu"

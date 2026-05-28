@@ -125,7 +125,7 @@ class OptiXAggregate : public WavefrontAggregate {
     int addHGRecords(const BVH &bvh);
 
     static OptixModule createOptiXModule(OptixDeviceContext optixContext,
-                                         const char *ptx);
+                                         const char *ptx, size_t ptxSize);
     static OptixPipelineCompileOptions getPipelineCompileOptions();
 
     OptixProgramGroup createRaygenPG(const char *entrypoint) const;

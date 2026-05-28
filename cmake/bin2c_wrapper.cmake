@@ -43,4 +43,6 @@ foreach(obj ${OBJECTS})
     set(file_contents "${file_contents} \n${output}")
   endif()
 endforeach()
+set(file_contents "${file_contents}\n#ifdef __cplusplus\nextern \"C\" {\n#endif\nunsigned int ${VAR_NAME}_SIZE = sizeof(${VAR_NAME});\n#ifdef __cplusplus\n}\n#endif\n")
+
 file(WRITE "${OUTPUT}" "${file_contents}")

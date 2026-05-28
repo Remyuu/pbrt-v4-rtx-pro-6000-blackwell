@@ -206,6 +206,11 @@ of CUDA installed, please update your PATH.")
     endif ()
 
     message (STATUS "Found CUDA: ${CUDA_VERSION_MAJOR}.${CUDA_VERSION_MINOR}.${CUDA_VERSION_PATCH}")
+    if (CUDA_VERSION_MAJOR GREATER_EQUAL 13)
+      target_compile_definitions (cuda_build_configuration INTERFACE
+        CCCL_DISABLE_FLOAT128_SUPPORT
+        CCCL_DISABLE_INT128_SUPPORT)
+    endif ()
     if (CUDA_VERSION_MAJOR EQUAL 11 AND CUDA_VERSION_MINOR EQUAL 3 AND CUDA_VERSION_PATCH LESS 109)
       message (SEND_ERROR "Unfortunately, pbrt-v4 triggers an internal compiler error in CUDA 11.3.0. Please either use CUDA 11.0-11.2 or 11.3.1 or later.")
     endif ()
@@ -325,6 +330,9 @@ of CUDA installed, please update your PATH.")
           else ()
               target_compile_options ("${lib_name}" PRIVATE
                                       -Xcudafe=--display_error_number -Xcudafe=--diag_suppress=20044)
+          endif ()
+          if (CUDA_VERSION_MAJOR GREATER_EQUAL 13)
+              target_compile_options ("${lib_name}" PRIVATE --optix-ir)
           endif ()
 
           # CUDA integration in Visual Studio seems broken as even if "Use

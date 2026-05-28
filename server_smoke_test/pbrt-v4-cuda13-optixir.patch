@@ -1,0 +1,82 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -206,6 +206,11 @@
+     endif ()
+ 
+     message (STATUS "Found CUDA: ${CUDA_VERSION_MAJOR}.${CUDA_VERSION_MINOR}.${CUDA_VERSION_PATCH}")
++    if (CUDA_VERSION_MAJOR GREATER_EQUAL 13)
++      target_compile_definitions (cuda_build_configuration INTERFACE
++        CCCL_DISABLE_FLOAT128_SUPPORT
++        CCCL_DISABLE_INT128_SUPPORT)
++    endif ()
+     if (CUDA_VERSION_MAJOR EQUAL 11 AND CUDA_VERSION_MINOR EQUAL 3 AND CUDA_VERSION_PATCH LESS 109)
+       message (SEND_ERROR "Unfortunately, pbrt-v4 triggers an internal compiler error in CUDA 11.3.0. Please either use CUDA 11.0-11.2 or 11.3.1 or later.")
+     endif ()
+@@ -326,6 +331,9 @@
+               target_compile_options ("${lib_name}" PRIVATE
+                                       -Xcudafe=--display_error_number -Xcudafe=--diag_suppress=20044)
+           endif ()
++          if (CUDA_VERSION_MAJOR GREATER_EQUAL 13)
++              target_compile_options ("${lib_name}" PRIVATE --optix-ir)
++          endif ()
+ 
+           # CUDA integration in Visual Studio seems broken as even if "Use
+           # Host Preprocessor Definitions" is checked, the host preprocessor
+--- a/cmake/bin2c_wrapper.cmake
++++ b/cmake/bin2c_wrapper.cmake
+@@ -43,4 +43,6 @@
+     set(file_contents "${file_contents} \n${output}")
+   endif()
+ endforeach()
++set(file_contents "${file_contents}\n#ifdef __cplusplus\nextern \"C\" {\n#endif\nunsigned int ${VAR_NAME}_SIZE = sizeof(${VAR_NAME});\n#ifdef __cplusplus\n}\n#endif\n")
++
+ file(WRITE "${OUTPUT}" "${file_contents}")
+--- a/src/pbrt/gpu/optix/aggregate.h
++++ b/src/pbrt/gpu/optix/aggregate.h
+@@ -125,7 +125,7 @@
+     int addHGRecords(const BVH &bvh);
+ 
+     static OptixModule createOptiXModule(OptixDeviceContext optixContext,
+-                                         const char *ptx);
++                                         const char *ptx, size_t ptxSize);
+     static OptixPipelineCompileOptions getPipelineCompileOptions();
+ 
+     OptixProgramGroup createRaygenPG(const char *entrypoint) const;
+--- a/src/pbrt/gpu/optix/aggregate.cpp
++++ b/src/pbrt/gpu/optix/aggregate.cpp
+@@ -94,6 +94,7 @@
+ 
+ extern "C" {
+ extern const unsigned char PBRT_EMBEDDED_PTX[];
++extern const unsigned int PBRT_EMBEDDED_PTX_SIZE;
+ }
+ 
+ template <typename T>
+@@ -1068,7 +1069,7 @@
+ }
+ 
+ OptixModule OptiXAggregate::createOptiXModule(OptixDeviceContext optixContext,
+-                                              const char *ptx) {
++                                              const char *ptx, size_t ptxSize) {
+     OptixModuleCompileOptions moduleCompileOptions = {};
+     // TODO: REVIEW THIS
+     moduleCompileOptions.maxRegisterCount = OPTIX_COMPILE_DEFAULT_MAX_REGISTER_COUNT;
+@@ -1103,7 +1104,7 @@
+     OPTIX_CHECK_WITH_LOG(
+         OPTIX_MODULE_CREATE_FN(
+             optixContext, &moduleCompileOptions, &pipelineCompileOptions,
+-            ptx, strlen(ptx), log, &logSize, &optixModule
++            ptx, ptxSize, log, &logSize, &optixModule
+         ),
+         log
+     );
+@@ -1238,7 +1239,8 @@
+                 (OPTIX_VERSION % 10000) / 100, OPTIX_VERSION % 100);
+ 
+     // OptiX module
+-    optixModule = createOptiXModule(optixContext, (const char *)PBRT_EMBEDDED_PTX);
++    optixModule = createOptiXModule(optixContext, (const char *)PBRT_EMBEDDED_PTX,
++                                    PBRT_EMBEDDED_PTX_SIZE);
+ 
+     // Optix program groups...
+     char log[4096];
